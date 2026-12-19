@@ -1,38 +1,88 @@
-import {CATEGORIES,METHODS,sanitizeExpense,sum,groupSum,monthExpenses,dayExpenses,todayISO,parseReceiptText,toCSV,uid} from './logic.js';
+import {CATEGORIES,METHODS,sanitizeExpense,sum,groupSum,monthExpenses,dayExpenses,todayISO,parseReceipt,parseStatementText,isDuplicate,budgetPace,monthStats,recurringDue,escapeHtml,toCSV,uid} from './logic.js';
 const $=id=>document.getElementById(id);
 const T={
-my:{sub:'နေ့စဉ် / လစဉ် အိမ်သုံးစရိတ်',today:'ဒီနေ့',month:'ဒီလ',add:'စရိတ်ထည့်ရန်',amount:'ပမာဏ ¥',date:'နေ့စွဲ',cat:'အမျိုးအစား',method:'ပေးချေနည်း',note:'မှတ်ချက်',photo:'ပြေစာ / PayPay / Card screenshot ပုံရိုက်ရန်',addBtn:'ထည့်မယ်',list:'စာရင်း',imp:'JSON ↑',privacy:'Data က ဒီဖုန်းထဲမှာပဲ သိမ်းတယ်။ OCR က internet ရှိမှ အလုပ်လုပ်ပြီး ပုံကို server မပို့ဘူး (browser ထဲမှာဖတ်တယ်)။ မရရင် ပမာဏကိုယ်တိုင်ထည့်ပါ။',ocr:'ပုံဖတ်နေတယ်…',ocrOk:'ဖတ်ရတဲ့ ပမာဏ ထည့်ထားတယ်၊ စစ်ပြီးမှ သိမ်းပါ',ocrFail:'OCR မရပါ — ပမာဏ ကိုယ်တိုင်ထည့်ပါ (ပုံသိမ်းထားမယ်)',del:'ဖျက်',byCat:'အမျိုးအစားအလိုက်',byMethod:'ပေးချေနည်းအလိုက်',cats:{food:'အစားအသောက်',transport:'သွားလာရေး',utilities:'မီး/ရေ/ဖုန်း',child:'ကလေး',shopping:'ဈေးဝယ်',medical:'ဆေးဝါး',other:'အခြား'},methods:{cash:'ငွေသား',paypay:'PayPay',card:'Credit Card',other:'အခြား'}},
-ja:{sub:'日々・月々の家計簿',today:'今日',month:'今月',add:'支出を追加',amount:'金額 ¥',date:'日付',cat:'カテゴリ',method:'支払い方法',note:'メモ',photo:'レシート / PayPay / カード明細の写真',addBtn:'追加',list:'一覧',imp:'JSON ↑',privacy:'データはこの端末内のみ。OCRはネット接続時にブラウザ内で読み取ります。読めない場合は金額を手入力してください。',ocr:'読み取り中…',ocrOk:'金額を入力しました。確認して保存してください',ocrFail:'OCRできませんでした。金額を手入力してください（写真は保存）',del:'削除',byCat:'カテゴリ別',byMethod:'支払い別',cats:{food:'食費',transport:'交通',utilities:'光熱・通信',child:'子ども',shopping:'買い物',medical:'医療',other:'その他'},methods:{cash:'現金',paypay:'PayPay',card:'クレジットカード',other:'その他'}},
-en:{sub:'Daily / monthly household expenses',today:'Today',month:'This month',add:'Add expense',amount:'Amount ¥',date:'Date',cat:'Category',method:'Payment method',note:'Note',photo:'Receipt / PayPay / card screenshot photo',addBtn:'Add',list:'Expenses',imp:'JSON ↑',privacy:'Data stays on this phone only. OCR runs in-browser when online; if it fails, enter amount manually.',ocr:'Reading photo…',ocrOk:'Amount filled — check before saving',ocrFail:'OCR failed — enter amount manually (photo kept)',del:'Delete',byCat:'By category',byMethod:'By payment',cats:{food:'Food',transport:'Transport',utilities:'Utilities',child:'Child',shopping:'Shopping',medical:'Medical',other:'Other'},methods:{cash:'Cash',paypay:'PayPay',card:'Credit card',other:'Other'}}};
-let lang=localStorage.getItem('ngwe-lang')||'my';
-let items=[];try{items=(JSON.parse(localStorage.getItem('ngwe-items')||'[]')).map(sanitizeExpense).filter(Boolean)}catch{}
-let photoData='';
-const save=()=>{try{localStorage.setItem('ngwe-items',JSON.stringify(items))}catch(e){alert('Storage full — export backup and delete old photos')}};
-const yen=n=>'¥'+n.toLocaleString();
-function render(){const t=T[lang];document.documentElement.lang=lang;$('lang').value=lang;$('subtitle').textContent=t.sub;$('todayLabel').textContent=t.today;$('monthLabel').textContent=t.month;$('addTitle').textContent=t.add;$('amountLabel').textContent=t.amount;$('dateLabel').textContent=t.date;$('catLabel').textContent=t.cat;$('methodLabel').textContent=t.method;$('noteLabel').textContent=t.note;$('photoLabel').textContent=t.photo;$('add').textContent=t.addBtn;$('listTitle').textContent=t.list;$('importLabel').textContent=t.imp;$('privacy').textContent=t.privacy;
-$('category').innerHTML=CATEGORIES.map(c=>`<option value="${c}">${t.cats[c]}</option>`).join('');$('method').innerHTML=METHODS.map(m=>`<option value="${m}">${t.methods[m]}</option>`).join('');
-const today=todayISO(),ym=$('month').value||today.slice(0,7);$('month').value=ym;
-$('todayTotal').textContent=yen(sum(dayExpenses(items,today)));$('monthTotal').textContent=yen(sum(monthExpenses(items,ym)));
-const ml=monthExpenses(items,ym).sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt-a.createdAt);
-const total=sum(ml)||1;const sec=(title,obj,labels)=>`<h3>${title}</h3>`+Object.entries(obj).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div>${labels[k]||k}: ${yen(v)}<div class="bar" style="width:${Math.round(v/total*100)}%"></div></div>`).join('');
-$('summary').innerHTML=sec(t.byCat,groupSum(ml,'category'),t.cats)+sec(t.byMethod,groupSum(ml,'method'),t.methods);
-$('list').innerHTML=ml.map(e=>`<li><span>${e.date} ${t.cats[e.category]} · ${t.methods[e.method]} ${e.note?'· '+e.note.replace(/</g,'&lt;'):''}${e.photo?' 📷':''}</span><span>${yen(e.amount)} <button data-del="${e.id}">${t.del}</button></span></li>`).join('');
-document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{items=items.filter(e=>e.id!==b.dataset.del);save();render()});}
+my:{sub:'ပုံရိုက်လိုက် — ကျန်တာ အလိုအလျောက်',today:'ဒီနေ့',month:'ရွေးထားတဲ့လ',photoT:'📷 Slip / PayPay / Card',camera:'📷 ပုံရိုက်မယ်',gallery:'🖼 ပုံရွေးမယ် (screenshot)',paste:'📋 PayPay/Card စာရင်း စာသား paste လုပ်ထည့်မယ်',pasteBtn:'အကုန်ထည့်မယ်',add:'ကိုယ်တိုင်ထည့်ရန်',amount:'ပမာဏ ¥',date:'နေ့စွဲ',cat:'အမျိုးအစား',method:'ပေးချေနည်း',note:'မှတ်ချက် / ဆိုင်နာမည်',addBtn:'ထည့်မယ်',editBtn:'ပြင်ပြီးသိမ်းမယ်',rec:'🔁 ဒါကို လစဉ် ပုံသေ လုပ်မယ် (အိမ်လခ/မီတာ)',list:'စာရင်း (နှိပ်ရင် ပြင်လို့ရ)',search:'ရှာရန်…',imp:'JSON ↑',privacy:'Data က ဒီဖုန်းထဲမှာပဲ သိမ်းတယ်။ ပုံကို server မပို့ဘူး — browser ထဲမှာ OCR ဖတ်တယ် (ပထမဆုံး internet လိုတယ်)။ မှားရင် စာရင်းနှိပ်ပြီး ပြင်ပါ၊ Undo လည်းရတယ်။',ocr:'ပုံဖတ်နေတယ်…',ocrFail:'ပမာဏ မဖတ်နိုင်ပါ — အောက်မှာ ကိုယ်တိုင်ထည့်ပါ (ပုံ သိမ်းထားမယ်)',dup:'ဒီစာရင်း ရှိပြီးသား — ထပ်မထည့်ပါ',del:'ဖျက်',undo:'Undo',saved:'သိမ်းပြီး',deleted:'ဖျက်ပြီး',byCat:'အမျိုးအစားအလိုက်',byMethod:'ပေးချေနည်းအလိုက်',budget:'လစဉ် budget ¥',budgetSave:'သိမ်း',left:'ကျန်',perDay:'တစ်နေ့ သုံးလို့ရ',forecast:'လကုန် ခန့်မှန်း',avg:'တစ်နေ့ပျမ်းမျှ',vsPrev:'အရင်လနှင့်',backupWarn:'⚠ Backup မလုပ်တာ ကြာပြီ — JSON ↓ နှိပ်ပြီး သိမ်းထားပါ',cats:{food:'စားသောက်ကုန်',dining:'အပြင်စာ',household:'အိမ်သုံး',child:'ကလေး',transport:'သွားလာရေး',utilities:'မီး/ရေ/ဖုန်း',rent:'အိမ်လခ',shopping:'ဈေးဝယ်',medical:'ဆေးဝါး',other:'အခြား'},methods:{cash:'ငွေသား',paypay:'PayPay',card:'Credit Card',other:'အခြား'}},
+ja:{sub:'写真を撮るだけ — あとは自動',today:'今日',month:'選択中の月',photoT:'📷 レシート / PayPay / カード',camera:'📷 撮影',gallery:'🖼 画像を選ぶ',paste:'📋 PayPay/カード明細を貼り付け',pasteBtn:'まとめて追加',add:'手入力',amount:'金額 ¥',date:'日付',cat:'カテゴリ',method:'支払い方法',note:'メモ / 店名',addBtn:'追加',editBtn:'修正を保存',rec:'🔁 毎月の固定費にする',list:'一覧（タップで修正）',search:'検索…',imp:'JSON ↑',privacy:'データはこの端末内のみ。写真は送信されずブラウザ内でOCRします。',ocr:'読み取り中…',ocrFail:'金額を読めませんでした。下で手入力してください',dup:'登録済みのため追加しません',del:'削除',undo:'元に戻す',saved:'保存しました',deleted:'削除しました',byCat:'カテゴリ別',byMethod:'支払い別',budget:'月の予算 ¥',budgetSave:'保存',left:'残り',perDay:'1日あたり',forecast:'月末予測',avg:'1日平均',vsPrev:'前月比',backupWarn:'⚠ バックアップが古いです — JSON ↓ で保存してください',cats:{food:'食費',dining:'外食',household:'日用品',child:'子ども',transport:'交通',utilities:'光熱・通信',rent:'家賃',shopping:'買い物',medical:'医療',other:'その他'},methods:{cash:'現金',paypay:'PayPay',card:'クレジットカード',other:'その他'}},
+en:{sub:'Snap a photo — the rest is automatic',today:'Today',month:'Selected month',photoT:'📷 Receipt / PayPay / Card',camera:'📷 Take photo',gallery:'🖼 Choose image',paste:'📋 Paste PayPay/card statement text',pasteBtn:'Add all',add:'Add manually',amount:'Amount ¥',date:'Date',cat:'Category',method:'Payment method',note:'Note / shop',addBtn:'Add',editBtn:'Save edit',rec:'🔁 Make monthly recurring',list:'Expenses (tap to edit)',search:'Search…',imp:'JSON ↑',privacy:'Data stays on this phone. Photos are never uploaded; OCR runs in-browser.',ocr:'Reading photo…',ocrFail:'Could not read amount — enter it below (photo kept)',dup:'Already recorded — not added again',del:'Delete',undo:'Undo',saved:'Saved',deleted:'Deleted',byCat:'By category',byMethod:'By payment',budget:'Monthly budget ¥',budgetSave:'Save',left:'Left',perDay:'Per day left',forecast:'Month-end forecast',avg:'Daily average',vsPrev:'vs last month',backupWarn:'⚠ Backup is old — tap JSON ↓ to save one',cats:{food:'Groceries',dining:'Eating out',household:'Household',child:'Child',transport:'Transport',utilities:'Utilities',rent:'Rent',shopping:'Shopping',medical:'Medical',other:'Other'},methods:{cash:'Cash',paypay:'PayPay',card:'Credit card',other:'Other'}}};
+let lang=localStorage.getItem('ngwe-lang')||'my';if(!T[lang])lang='my';
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k)||JSON.stringify(d))}catch{return d}};
+let items=load('ngwe-items',[]).map(sanitizeExpense).filter(Boolean);
+let templates=load('ngwe-recurring',[]);let budget=+localStorage.getItem('ngwe-budget')||0;
+let photoData='',editId=null,undoStack=[];
+const save=()=>{try{localStorage.setItem('ngwe-items',JSON.stringify(items));return true}catch{alert('Storage full — JSON backup လုပ်ပြီး ပုံဟောင်းတွေ ဖျက်ပါ');return false}};
+const yen=n=>'¥'+Math.round(n).toLocaleString();
+function toast(msg,undoFn){$('toastText').textContent=msg;$('undoBtn').textContent=T[lang].undo;$('toast').hidden=false;undoStack=undoFn?[undoFn]:[];$('undoBtn').style.display=undoFn?'':'none';clearTimeout(toast._t);toast._t=setTimeout(()=>$('toast').hidden=true,10000)}
+$('undoBtn').onclick=()=>{undoStack.pop()?.();$('toast').hidden=true;save();render()};
+function applyRecurring(){const due=recurringDue(templates,items,todayISO().slice(0,7));if(due.length){items.push(...due);save()}}
+function render(){const t=T[lang];document.documentElement.lang=lang;$('lang').value=lang;
+ const set=(id,v)=>$(id).textContent=v;
+ set('subtitle',t.sub);set('todayLabel',t.today);set('monthLabel',t.month);set('photoTitle',t.photoT);set('cameraLabel',t.camera);set('galleryLabel',t.gallery);set('pasteTitle',t.paste);set('pasteBtn',t.pasteBtn);set('addTitle',t.add);set('amountLabel',t.amount);set('dateLabel',t.date);set('catLabel',t.cat);set('methodLabel',t.method);set('noteLabel',t.note);set('add',editId?t.editBtn:t.addBtn);set('recurringBtn',t.rec);set('listTitle',t.list);set('importLabel',t.imp);set('privacy',t.privacy);set('budgetSave',t.budgetSave);
+ $('search').placeholder=t.search;$('budget').placeholder=t.budget;if(document.activeElement!==$('budget'))$('budget').value=budget||'';
+ const pc=$('category').value,pm=$('method').value,pp=$('pasteMethod').value;
+ $('category').innerHTML=CATEGORIES.map(c=>`<option value="${c}">${t.cats[c]}</option>`).join('');if(pc)$('category').value=pc;
+ const mo=METHODS.map(m=>`<option value="${m}">${t.methods[m]}</option>`).join('');
+ $('method').innerHTML=mo;if(pm)$('method').value=pm;$('pasteMethod').innerHTML=mo;$('pasteMethod').value=pp||'card';
+ $('quick').innerHTML=[500,1000,2000,3000,5000,10000].map(n=>`<button data-q="${n}">${yen(n)}</button>`).join('');
+ document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{$('amount').value=b.dataset.q;$('amount').focus()});
+ const today=todayISO(),ym=$('month').value||today.slice(0,7);$('month').value=ym;
+ const st=monthStats(items,ym);
+ $('todayTotal').textContent=yen(sum(dayExpenses(items,today)));$('monthTotal').textContent=yen(st.total);
+ $('monthMeta').textContent=`${t.avg} ${yen(st.dailyAvg)} · ${t.forecast} ${yen(st.forecast)}${st.changePct!==null?` · ${t.vsPrev} ${st.changePct>0?'+':''}${st.changePct}%`:''}`;
+ const pace=ym===today.slice(0,7)?budgetPace(budget,st.total):null;
+ $('budgetInfo').innerHTML=pace?`<strong>${t.budget}: ${yen(pace.budget)}</strong> · ${t.left} <strong class="${pace.remaining<0?'warn':''}">${yen(pace.remaining)}</strong> · ${t.perDay} ${yen(pace.perDay)}<div class="bar ${pace.pct>=100?'over':pace.pct>=80?'near':''}" style="width:${Math.min(100,pace.pct)}%"></div><small class="muted">${pace.pct}%</small>`:`<span class="muted">${t.budget}</span>`;
+ const q=($('search').value||'').toLowerCase();
+ const ml=monthExpenses(items,ym).filter(e=>!q||(e.note+' '+t.cats[e.category]+' '+t.methods[e.method]).toLowerCase().includes(q)).sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt-a.createdAt);
+ const total=sum(monthExpenses(items,ym))||1;
+ const sec=(title,obj,labels)=>`<h3>${title}</h3>`+(Object.entries(obj).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div>${labels[k]||k}: ${yen(v)} (${Math.round(v/total*100)}%)<div class="bar" style="width:${Math.round(v/total*100)}%"></div></div>`).join('')||'<p class="muted">—</p>');
+ $('summary').innerHTML=sec(t.byMethod,groupSum(monthExpenses(items,ym),'method'),t.methods)+sec(t.byCat,groupSum(monthExpenses(items,ym),'category'),t.cats);
+ $('list').innerHTML=ml.map(e=>`<li data-edit="${e.id}"><span>${e.date.slice(5)} ${t.cats[e.category]} · ${t.methods[e.method]}${e.note?' · '+escapeHtml(e.note):''}${e.photo?' 📷':''}</span><span><strong>${yen(e.amount)}</strong> <button data-del="${e.id}">${t.del}</button></span></li>`).join('')||'<li class="muted">—</li>';
+ document.querySelectorAll('[data-del]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();const gone=items.find(e=>e.id===b.dataset.del);items=items.filter(e=>e.id!==b.dataset.del);save();render();toast(t.deleted,()=>items.push(gone))});
+ document.querySelectorAll('[data-edit]').forEach(li=>li.onclick=()=>{const e=items.find(x=>x.id===li.dataset.edit);if(!e)return;editId=e.id;$('amount').value=e.amount;$('date').value=e.date;$('category').value=e.category;$('method').value=e.method;$('note').value=e.note;photoData=e.photo;render();$('amount').focus();window.scrollTo({top:0,behavior:'smooth'})});
+ $('recList').innerHTML=templates.map(x=>`<div>🔁 ${escapeHtml(x.note||t.cats[x.category])} ${yen(x.amount)} · ${x.day} <button data-recdel="${x.id}">${t.del}</button></div>`).join('');
+ document.querySelectorAll('[data-recdel]').forEach(b=>b.onclick=()=>{templates=templates.filter(x=>x.id!==b.dataset.recdel);localStorage.setItem('ngwe-recurring',JSON.stringify(templates));render()});
+ const last=+localStorage.getItem('ngwe-backup-at')||0;
+ $('backupWarn').textContent=items.length>5&&Date.now()-last>30*864e5?t.backupWarn:'';
+}
 $('date').value=todayISO();$('month').value=todayISO().slice(0,7);
 if(localStorage.getItem('ngwe-theme')==='light')document.body.classList.add('light');
 $('theme').onclick=()=>{document.body.classList.toggle('light');localStorage.setItem('ngwe-theme',document.body.classList.contains('light')?'light':'dark')};
 $('lang').onchange=e=>{lang=e.target.value;localStorage.setItem('ngwe-lang',lang);render()};
-$('month').onchange=render;
-$('refresh').onclick=async()=>{if('caches'in window)for(const k of await caches.keys())await caches.delete(k);location.reload()};
-async function compress(file){const img=await createImageBitmap(file);const scale=Math.min(1,900/img.width);const c=document.createElement('canvas');c.width=img.width*scale;c.height=img.height*scale;c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.72)}
-$('photo').onchange=async e=>{const f=e.target.files[0];if(!f)return;photoData=await compress(f);$('preview').src=photoData;$('preview').hidden=false;$('ocrStatus').textContent=T[lang].ocr;
-try{if(!window.Tesseract){await new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';s.onload=res;s.onerror=rej;document.head.append(s)})}
-const {data}=await Tesseract.recognize(photoData,'jpn+eng');const amt=parseReceiptText(data.text);if(amt){$('amount').value=amt;const e=sanitizeExpense({id:uid(),amount:amt,date:$('date').value,category:$('category').value,method:$('method').value,note:$('note').value,photo:photoData});if(e){items.push(e);save();render();$('amount').value='';photoData='';$('preview').hidden=true;$('photo').value='';$('ocrStatus').textContent='✓ '+yen(amt)}else $('ocrStatus').textContent=T[lang].ocrOk}else $('ocrStatus').textContent=T[lang].ocrFail;
-}catch{$('ocrStatus').textContent=T[lang].ocrFail}};
-$('add').onclick=()=>{const e=sanitizeExpense({id:uid(),amount:$('amount').value,date:$('date').value,category:$('category').value,method:$('method').value,note:$('note').value,photo:photoData});if(!e){alert(T[lang].amount);return}items.push(e);save();$('amount').value='';$('note').value='';photoData='';$('preview').hidden=true;$('photo').value='';$('ocrStatus').textContent='';render()};
-function download(name,content,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click()}
+$('month').onchange=render;$('search').oninput=render;
+$('refresh').onclick=async()=>{try{if('caches'in window)for(const k of await caches.keys())await caches.delete(k);const r=await navigator.serviceWorker?.getRegistration();await r?.update()}catch{}location.reload()};
+$('budgetSave').onclick=()=>{budget=Math.max(0,Math.round(+$('budget').value||0));localStorage.setItem('ngwe-budget',budget);render()};
+async function compress(file){const img=await createImageBitmap(file);const scale=Math.min(1,800/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);c.getContext('2d').drawImage(img,0,0,c.width,c.height);img.close?.();return c.toDataURL('image/jpeg',.62)}
+async function handlePhoto(file){if(!file)return;const t=T[lang];try{photoData=await compress(file)}catch{$('ocrStatus').textContent=t.ocrFail;return}
+ $('preview').src=photoData;$('preview').hidden=false;$('ocrStatus').textContent=t.ocr;
+ try{if(!window.Tesseract)await new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';s.onload=res;s.onerror=rej;document.head.append(s)});
+  const{data}=await Tesseract.recognize(photoData,'jpn+eng');const r=parseReceipt(data.text);
+  if(r.method)$('method').value=r.method;if(r.category)$('category').value=r.category;if(r.date)$('date').value=r.date;if(r.merchant&&!$('note').value)$('note').value=r.merchant;
+  if(!r.amount){$('ocrStatus').textContent=t.ocrFail;return}
+  $('amount').value=r.amount;
+  const e=sanitizeExpense({id:uid(),amount:r.amount,date:$('date').value,category:$('category').value,method:$('method').value,note:$('note').value,photo:photoData});
+  if(isDuplicate(items,e)){$('ocrStatus').textContent=t.dup;return}
+  items.push(e);if(!save()){e.photo='';save()}
+  $('amount').value='';$('note').value='';photoData='';$('preview').hidden=true;$('ocrStatus').textContent='✓ '+yen(e.amount);
+  render();toast('✓ '+yen(e.amount)+' · '+t.saved,()=>{items=items.filter(x=>x.id!==e.id)});
+ }catch{$('ocrStatus').textContent=t.ocrFail}}
+$('photo').onchange=e=>{handlePhoto(e.target.files[0]);e.target.value=''};
+$('photoCam').onchange=e=>{handlePhoto(e.target.files[0]);e.target.value=''};
+$('pasteBtn').onclick=()=>{const t=T[lang];const parsed=parseStatementText($('paste').value,$('pasteMethod').value);let added=0;const addedIds=[];
+ for(const e of parsed){if(isDuplicate(items,e))continue;items.push(e);added++;addedIds.push(e.id)}
+ if(added){save();$('paste').value='';render();toast(`✓ ${added} · ${yen(sum(items.filter(x=>addedIds.includes(x.id))))} · ${t.saved}`,()=>{items=items.filter(x=>!addedIds.includes(x.id))})}
+ else toast(t.dup,null)};
+function formExpense(id){return sanitizeExpense({id:id||uid(),amount:$('amount').value,date:$('date').value,category:$('category').value,method:$('method').value,note:$('note').value,photo:photoData})}
+$('add').onclick=()=>{const wasEdit=!!editId;const e=formExpense(editId);if(!e){alert(T[lang].amount);return}
+ if(editId){items=items.map(x=>x.id===editId?{...e,createdAt:x.createdAt}:x);editId=null}
+ else items.push(e);
+ save();$('amount').value='';$('note').value='';photoData='';$('preview').hidden=true;$('ocrStatus').textContent='';render();toast('✓ '+yen(e.amount)+' · '+T[lang].saved,wasEdit?null:()=>{items=items.filter(x=>x.id!==e.id)})};
+$('recurringBtn').onclick=()=>{const e=formExpense();if(!e){alert(T[lang].amount);return}
+ templates.push({id:uid(),amount:e.amount,category:e.category,method:e.method,note:e.note,day:+e.date.slice(8)});localStorage.setItem('ngwe-recurring',JSON.stringify(templates));applyRecurring();render();toast('🔁 '+yen(e.amount),null)};
+function download(name,content,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 $('csv').onclick=()=>download('expenses-'+$('month').value+'.csv','\ufeff'+toCSV(monthExpenses(items,$('month').value)),'text/csv');
-$('export').onclick=()=>download('ngwe-backup.json',JSON.stringify(items,null,2),'application/json');
-$('import').onchange=async e=>{try{const data=JSON.parse(await e.target.files[0].text());if(!confirm('Replace data?'))return;items=data.map(sanitizeExpense).filter(Boolean);save();render()}catch{alert('Invalid file')}};
-render();
+$('export').onclick=()=>{download('ngwe-backup.json',JSON.stringify({items,templates,budget},null,2),'application/json');localStorage.setItem('ngwe-backup-at',Date.now());render()};
+$('import').onchange=async e=>{try{const data=JSON.parse(await e.target.files[0].text());const arr=Array.isArray(data)?data:data.items;if(!Array.isArray(arr))throw 0;
+ const clean=arr.map(sanitizeExpense).filter(Boolean);if(!confirm(`Replace ${items.length} → ${clean.length}?`))return;
+ download('ngwe-before-import.json',JSON.stringify(items,null,2),'application/json');
+ items=clean;if(data.templates)templates=data.templates;if(data.budget)budget=data.budget;save();render()}catch{alert('Invalid file')}e.target.value=''};
+applyRecurring();render();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});

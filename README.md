@@ -1,0 +1,4 @@
+# ငွေစာရင်း (Ngwe Sa Yin)
+Household expense PWA for minimal effort: snap receipt / PayPay / card screenshot (camera or gallery) -> in-browser OCR auto-detects amount, date, payment method, category, shop -> auto-saves with Undo. Paste PayPay/card statement text for bulk import (duplicate-safe). Daily/monthly totals, daily average, month-end forecast, vs last month, monthly budget with per-day remaining, recurring fixed costs (rent/utilities, auto-added monthly), search, tap-to-edit, delete+Undo, categories + payment breakdowns, CSV, JSON backup (incl. recurring+budget) with old-backup warning. Burmese/Japanese/English. Data only in localStorage, photos compressed, never uploaded. OCR (Tesseract.js CDN) needs internet first use.
+Deploy: GitHub Pages from repo root, relative paths. Bump sw.js CACHE every deploy.
+Test: npm test

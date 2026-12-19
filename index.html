@@ -48,7 +48,7 @@
   <section class="panel budget-panel" id="budgetPanel">
     <div id="budgetInfo"></div>
     <div class="row budget-row">
-      <input id="budget" type="number" inputmode="numeric" placeholder="150000">
+      <input id="budget" type="number" inputmode="numeric" min="0" step="1" placeholder="150000">
       <button id="budgetSave" class="primary soft"></button>
     </div>
   </section>
@@ -82,7 +82,7 @@
     <div class="quick" id="quick"></div>
     <div class="field amount-field">
       <label id="amountLabel" for="amount"></label>
-      <input id="amount" type="number" inputmode="numeric" placeholder="1000">
+      <input id="amount" type="number" inputmode="numeric" min="1" step="1" placeholder="1000">
     </div>
     <div class="grid-2">
       <div class="field">
@@ -103,6 +103,7 @@
       </div>
     </div>
     <button id="add" class="primary add-btn"></button>
+    <button id="cancelEdit" class="ghost-btn" hidden></button>
     <button id="recurringBtn" class="ghost-btn"></button>
     <div id="recList" class="rec-list"></div>
   </section>
